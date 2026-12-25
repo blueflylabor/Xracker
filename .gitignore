@@ -21,6 +21,7 @@ following_*.json
 following_*_users.txt
 talkwithgemini.md
 test_following.py
+Redditracker/
 
 # Python / macOS
 .venv/
