@@ -4,6 +4,8 @@ Xrack is a local archive and sync tool built around `gallery-dl`. It downloads p
 
 **English is the default language for the application and the primary development documentation.** This `README.md` is maintained in English. A Chinese translation is available in [README.zh-CN.md](README.zh-CN.md).
 
+See [CHANGELOG.md](CHANGELOG.md) for the shipped feature baseline and planned version milestones. Planned milestones are not available features until implemented.
+
 ## What is supported
 
 ### Archive and download
