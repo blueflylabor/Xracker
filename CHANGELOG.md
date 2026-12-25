@@ -2,6 +2,14 @@
 
 This file records shipped changes separately from planned work. A planned section is not a released feature. The repository's package version remains the source of truth for the current version.
 
+## Unreleased
+
+- Prioritize the open account and publish the first batch before the rest of the archive finishes indexing.
+- Save page progress in SQLite, resume interrupted work, reuse unchanged posts and switch to new account snapshots atomically after sync.
+- Keep existing pages available during sync, show indexing progress and look up cross-account replies through an index.
+- Improved media presentation with responsive tiles, full-image viewing, keyboard navigation, loading feedback, and inline video playback that keeps each video's original landscape or portrait ratio.
+- Prevented archive page-index files from being treated as posts, invalidated older polluted indexes, and restored lazy in-view video previews.
+
 ## 0.1.0 — Current baseline
 
 ### Archive and sync

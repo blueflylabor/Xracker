@@ -21,15 +21,25 @@ See [CHANGELOG.md](CHANGELOG.md) for the shipped feature baseline and planned ve
 
 Run the server and open the timeline, profile archive, or account manager:
 
-- **Timeline (`/`)**: browse posts, replies, and media; open post details and inspect archived reply chains.
-- **Paged loading**: choose 20, 40, 80, or 100 items per batch. Each account has persistent page files under `.archive-index/` inside its local archive folder. The server reads requested pages instead of sending every item to the browser.
-- **Background index maintenance**: the server checks account indexes asynchronously and rebuilds stale indexes after archive updates. Existing indexed pages remain available while a refresh runs. A first-time index build still has to read that account's archive once; the status indicator shows indexing progress.
+- **Timeline (`/`)**: browse posts, replies, and media; open post details and inspect archived reply chains. Media thumbnails preserve image proportions, open in a keyboard-navigable full-size viewer, and play videos inline.
+- **Paged loading** lets you choose 20, 40, 80, or 100 items per batch. Opening an account moves it ahead of background work. On a first visit, up to 20 posts become available in the first transaction. The viewer fills the rest of the selected batch as more records become available.
+- **Background indexing** runs while the server is open. The sidebar shows the number of records ready and the progress of the selected account. Loading the next batch keeps the current list visible.
 - **Search**: filter by text or `@handle`, date range, media presence, and post/reply type. Enable **Global** to search indexed accounts across the archive.
 - **Account ordering**: retain fetch order or sort by numeric user ID or username.
 - **Profiles (`/profiles`)**: import following lists, fetch profile details without downloading posts, preserve former names/descriptions, search history, maintain notes/tags, and refresh or fetch selected accounts in batches.
 - **Account manager (`/manage`)**: remove selected accounts from tracking/profile/resume records. Deleting local files and gallery-dl download memory is an explicit separate option.
 - **Operation feedback**: button spinners, progress animation, and a service indicator report connectivity, scheduled work, and page-index preparation.
 - **Language**: English and Chinese UI are supported. English is selected by default; the choice is stored in the browser.
+
+### How the page cache works
+
+The viewer checks account manifests at startup, after sync and periodically while idle. It reads a file inventory to establish the order of a new account. If a manifest is missing, it lists the account's files. A separate worker processes the post bodies in small batches. Archive searches and local reply chains cover the records published so far. Reopening a post checks for replies that have since been indexed.
+
+Each archive root has a local `.archive-pages.sqlite3` database. Each batch commits its records, media associations and resume position together. After a restart, the viewer rebuilds the queue from the manifests and saved positions. It repeats any interrupted batch. A valid older version 3 page can still open while the new cache is being prepared.
+
+During a manual or scheduled sync, the worker yields to the writer. Existing pages stay readable. An account with a manifest and no indexed pages can show a read-only preview. When the source changes, the worker reuses unchanged records and builds a replacement in the background. The viewer offers **Refresh list** once the replacement is ready so two versions never get appended to one list.
+
+If you change files outside Xrack, refresh the manifests with **Organize Files**. This command also organizes the archive directories. An unreadable post keeps its last cached copy when available. The sidebar reports unreadable files so you can repair them and refresh the manifest.
 
 ### Scheduled tracking
 
@@ -126,7 +136,7 @@ Basic Auth does not encrypt HTTP traffic. Put the server behind an HTTPS reverse
 
 ## Repository privacy and sync checklist
 
-The repository should contain source code, documentation, and example configuration only. Do not commit credentials, downloaded posts/media, account lists, local databases, logs, or generated archive indexes. The root `.gitignore` excludes `config.json`, `tokens.json`, `cookies.txt`, `content/`, account/profile state files, databases, and logs. Per-account `.archive-index/` folders live inside the ignored archive tree.
+The repository should contain source code, documentation, and example configuration only. Do not commit credentials, downloaded posts/media, account lists, local databases, logs, or generated archive indexes. The root `.gitignore` excludes `config.json`, `tokens.json`, `cookies.txt`, `content/`, account/profile state files, databases, and logs. The page cache contains private post data. Its database and companion files (`.archive-pages.sqlite3*`) and legacy `.archive-index/` folders are ignored.
 
 Before a future repository sync, inspect the candidate files and verify ignore rules:
 

@@ -26,6 +26,11 @@
       <option value="name">用户名</option>
     </select>
     <div class="card-box" id="stats">加载中...</div>
+    <div id="archiveProgress" class="archive-progress" hidden>
+      <span id="archiveProgressLabel" role="status"></span>
+      <progress id="archiveProgressBar" aria-labelledby="archiveProgressLabel" hidden></progress>
+      <button id="refreshArchive" class="btn" hidden>刷新列表</button>
+    </div>
 
     <div class="card-box">
       <h3>
@@ -145,10 +150,12 @@
   </main>
 </div>
 
-<div class="lightbox" id="lightbox">
-  <button class="lb-nav lb-prev" id="lbPrev" onclick="event.stopPropagation();stepLightbox(-1)">‹</button>
-  <img id="lbImg" alt="大图" onclick="event.stopPropagation()" />
-  <button class="lb-nav lb-next" id="lbNext" onclick="event.stopPropagation();stepLightbox(1)">›</button>
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Image viewer">
+  <button class="lb-close" id="lbClose" aria-label="Close image viewer">×</button>
+  <span class="lb-counter" id="lbCounter"></span>
+  <button class="lb-nav lb-prev" id="lbPrev" aria-label="Previous image" onclick="event.stopPropagation();stepLightbox(-1)">‹</button>
+  <img id="lbImg" alt="Full-size archive media" onclick="event.stopPropagation()" />
+  <button class="lb-nav lb-next" id="lbNext" aria-label="Next image" onclick="event.stopPropagation();stepLightbox(1)">›</button>
 </div>
 <div class="toast" id="toast"></div>
 

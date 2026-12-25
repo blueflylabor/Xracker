@@ -159,13 +159,14 @@ def load_targets(path: Path = TARGETS_FILE, content_root: Path = CONTENT_ROOT) -
     data = _read_json(path, [])
     if not isinstance(data, list):
         return []
+    disk = {p.name.lower(): p.name for p in content_root.iterdir() if p.is_dir()} if content_root.is_dir() else {}
     seen: set[str] = set()
     result: list[str] = []
     for x in data:
         clean = str(x).lstrip("@").strip()
         if not clean:
             continue
-        resolved = resolve_disk_dir_name(content_root, clean)
+        resolved = disk.get(clean.lower(), clean)
         low = resolved.lower()
         if low not in seen:
             seen.add(low)
@@ -255,13 +256,11 @@ def refresh_user_manifest(user_dir: Path) -> dict | None:
     if isinstance(old_data, dict):
         for item in old_data.get("files", []):
             rel = item.get("rel_in_user")
-            if rel:
+            if rel and ".archive-index" not in Path(rel).parts:
                 existing_map[rel] = item
 
     current_rels: set[str] = set()
-    for f in sorted(user_dir.rglob("*"), key=lambda p: p.as_posix()):
-        if not f.is_file() or f.name in (MANIFEST_FILENAME, ".DS_Store"):
-            continue
+    for f in archive_files(user_dir):
         rel_in_user = f.relative_to(user_dir).as_posix()
         current_rels.add(rel_in_user)
         stat = f.stat()
@@ -272,14 +271,17 @@ def refresh_user_manifest(user_dir: Path) -> dict | None:
             "ext": f.suffix.lower(),
             "size": stat.st_size,
             "mtime": stat.st_mtime,
+            "mtime_ns": stat.st_mtime_ns,
             "present_on_disk": True,
         }
 
     for rel, item in existing_map.items():
         if rel not in current_rels:
-            item["present_on_disk"] = False
+            existing_map[rel] = {**item, "present_on_disk": False}
 
     files_list = sorted(existing_map.values(), key=lambda x: x["rel_in_user"])
+    if isinstance(old_data, dict) and old_data.get("files") == files_list and old_data.get("user") == user_dir.name:
+        return old_data
     payload = {
         "user": user_dir.name,
         "updated_at": datetime.now(timezone.utc).isoformat(),
@@ -289,6 +291,22 @@ def refresh_user_manifest(user_dir: Path) -> dict | None:
     }
     _write_json(manifest_path, payload)
     return payload
+
+
+def archive_files(directory: Path):
+    """Walk source files only. A failed walk must not mark an archive as empty."""
+    pending = [directory]
+    while pending:
+        with os.scandir(pending.pop()) as entries:
+            for entry in entries:
+                if entry.name in (MANIFEST_FILENAME, ".DS_Store", ".archive-index"):
+                    continue
+                if entry.name.startswith((f".{MANIFEST_FILENAME}.", ".archive-pages.sqlite3", "._")):
+                    continue
+                if entry.is_dir(follow_symlinks=False):
+                    pending.append(Path(entry.path))
+                elif entry.is_file(follow_symlinks=False):
+                    yield Path(entry.path)
 
 
 def refresh_all_manifests(content_root: Path = CONTENT_ROOT, targets: list[str] | None = None) -> int:
@@ -342,7 +360,7 @@ def move_item_safe(src: Path, dst_dir: Path) -> int:
 
 def _detect_owner_from_dir(folder: Path, protected_lower: set[str], target_map: dict[str, str]) -> str | None:
     """读取未归类目录中的 JSON，根据 user.name 或 reply_to 判断该互动人属于哪个主账号。"""
-    for jf in sorted(folder.rglob("*.json")):
+    for jf in sorted(f for f in archive_files(folder) if f.suffix == ".json"):
         data = _read_json(jf, None)
         if not isinstance(data, dict):
             continue
@@ -467,7 +485,11 @@ def sync_lock(lock_path: Path = SYNC_LOCK_FILE, non_blocking: bool = False):
         fp.close()
         raise RuntimeError("已有同步/抓取任务正在运行中，请稍后再试")
     try:
-        yield
+        # Acquire this gate after the scheduler lock. A short page commit can
+        # delay a sync, but can never make a non-blocking sync report "busy".
+        with lock_path.with_suffix(".pages.lock").open("a") as gate:
+            fcntl.flock(gate, fcntl.LOCK_EX)
+            yield
     finally:
         fcntl.flock(fp.fileno(), fcntl.LOCK_UN)
         fp.close()
@@ -528,8 +550,8 @@ def sync_disk_to_archive_db(
     try:
         conn.execute("CREATE TABLE IF NOT EXISTS archive (entry TEXT PRIMARY KEY)")
         entries: list[tuple[str]] = []
-        for f in content_root.rglob("*"):
-            if not f.is_file() or f.suffix.lower() not in MEDIA_EXTS:
+        for f in archive_files(content_root):
+            if f.suffix.lower() not in MEDIA_EXTS:
                 continue
             m = TWEET_MEDIA_RE.search(f.stem)
             if m:

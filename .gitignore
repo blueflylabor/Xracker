@@ -10,6 +10,9 @@ schedule_config.json
 sync_state.json
 archive.sqlite3*
 .sync.lock
+.sync.pages.lock
+.archive-pages.sqlite3*
+.archive-index/
 
 # 下载内容与日志
 content/

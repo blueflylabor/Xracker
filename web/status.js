@@ -30,6 +30,7 @@
     }
   };
 
+  let archiveRevision = 0;
   async function check() {
     try {
       const [health, task] = await Promise.all([
@@ -38,11 +39,22 @@
       ]);
       const online = Boolean(health?.online);
       const cache = health?.archive_cache || {};
+      if (!cache.active && !cache.paused && cache.revision && cache.revision !== archiveRevision) {
+        archiveRevision = cache.revision;
+        document.dispatchEvent(new Event("archive-ready"));
+      }
       const busy = Boolean(task.running || task.busy || task.active);
-      const active = busy || pending > 0 || cache.active > 0;
+      const active = busy || pending > 0 || cache.active > 0 || cache.paused;
       indicator.className = `service-indicator ${online ? (active ? "working" : "online") : "offline"}`;
       const name = task.task_name || task.current_task || task.task || task.message || "";
-      indicator.querySelector(".service-label").textContent = !online ? "服务离线" : busy ? `正在工作${name ? ` · ${name}` : ""}` : pending ? "正在读取本地归档" : cache.active > 0 ? `正在构建分页属性 ${cache.ready}/${cache.total}` : `服务在线 · 分页属性 ${cache.ready || 0}/${cache.total || 0}`;
+      const label = indicator.querySelector(".service-label");
+      if (!online) label.textContent = "服务离线";
+      else if (busy) label.textContent = `正在工作${name ? ` · ${name}` : ""}`;
+      else if (cache.paused) label.textContent = "同步完成后继续准备分页";
+      else if (pending) label.textContent = "正在读取本地归档";
+      else if (cache.active) label.textContent = `正在构建分页属性 ${cache.ready}/${cache.total}`;
+      else if (cache.failed) label.textContent = `${cache.failed} 个账号等待重试`;
+      else label.textContent = `服务在线 · 分页属性 ${cache.ready || 0}/${cache.total || 0}`;
     } catch {
       indicator.className = "service-indicator offline";
       indicator.querySelector(".service-label").textContent = "服务连接中断";

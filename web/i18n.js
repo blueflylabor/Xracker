@@ -70,7 +70,18 @@
   const originals = new WeakMap();
   Object.assign(translations, {"选中账号的间隔（小时）":"Selected accounts interval (hours)", "例如 0.5 或 6":"e.g. 0.5 or 6", "批量应用":"Apply to selected", "恢复默认":"Reset to default", "保存账号间隔":"Save account intervals", "请输入有效的间隔小时数":"Enter a valid interval in hours", "账号间隔已保存":"Account intervals saved"});
   Object.assign(translations, {"账号排序":"Account order", "抓取顺序":"Fetch order", "用户 ID":"User ID", "用户名":"Username"});
-  Object.assign(translations, {"搜索内容 / @用户名...":"Search text / @handle...", "开始日期":"From date", "结束日期":"To date", "全部内容":"All content", "含媒体":"With media", "纯文字":"Text only", "全部类型":"All types", "贴文":"Posts", "全局":"Global", "每批":"Per batch", "正在全局检索归档…":"Searching all archives…", "加载下一批":"Load next batch", "共 ":"Total ", " 条":" items", " 个媒体文件":" media files", "正在连接服务":"Connecting to service", "服务离线":"Service offline", "服务连接中断":"Service connection lost", "服务在线 · 空闲":"Service online · idle", "正在读取本地归档":"Loading local archive", "正在工作":"Working", "正在加载 @":"Loading @", " 的归档…":" archive…", "正在构建分页属性 ":"Building page indexes ", "服务在线 · 分页属性 ":"Service online · page indexes ", "本批推文":"Posts in this batch", "本批回复":"Replies in this batch", "已载入记忆":"Loaded in memory"});
+  Object.assign(translations, {"搜索内容 / @用户名...":"Search text / @handle...", "开始日期":"From date", "结束日期":"To date", "全部内容":"All content", "含媒体":"With media", "纯文字":"Text only", "全部类型":"All types", "贴文":"Posts", "全局":"Global", "每批":"Per batch", "正在全局检索归档…":"Searching all archives…", "加载下一批":"Load next batch", "共 ":"Total ", " 条":" items", " 个媒体文件":" media files", "正在连接服务":"Connecting to service", "服务离线":"Service offline", "服务连接中断":"Service connection lost", "服务在线 · 空闲":"Service online · idle", "正在读取本地归档":"Loading local archive", "正在工作":"Working", "正在加载 @":"Loading @", " 的归档…":" archive…", "正在构建分页属性 ":"Building page indexes ", "服务在线 · 分页属性 ":"Service online · page indexes ", "本批推文":"Posts in this batch", "本批回复":"Replies in this batch", "已载入记忆":"Loaded in memory", "媒体无法加载":"Media unavailable", "图片读取失败":"Image load failed"});
+  Object.assign(translations, {"全局归档":"All archives", "本批 ":"This batch: ", " 个媒体":" media", "图片点开放大 · 视频可直接播放":"Open images in the viewer · play videos inline", "当前批次共 ":"This batch contains "});
+  Object.assign(translations, {
+    "新分页已就绪":"Updated pages are ready", "刷新列表":"Refresh list", "重试":"Retry",
+    "正在加载回复…":"Loading replies…", "无法读取的文件":"Unreadable files",
+    "正在准备首批贴文…":"Preparing the first posts…", "后台准备中 · 已就绪 ":"Preparing pages · Ready ",
+    "正在后台更新分页":"Updating pages in the background", "同步完成后继续准备分页":"Indexing will resume after sync",
+    "分页准备失败，稍后自动重试":"Indexing failed. Retrying shortly.", "分页准备失败 ":"Indexing failed ",
+    "当前批次暂无匹配内容":"No matches in this batch yet", "该分类下没有内容":"No items in this category",
+    "已加载 ":"Loaded ", "准备下一批":"Prepare next batch", "加载下一批失败：":"Could not load the next batch · ",
+    "同步与整理已完成":"Sync and organization complete", " 个账号等待重试":" accounts awaiting retry"
+  });
   const langKey = "gallery-dl-ui-language";
   let language = localStorage.getItem(langKey) || "en";
   const translationEntries = Object.entries(translations).sort((a, b) => b[0].length - a[0].length);

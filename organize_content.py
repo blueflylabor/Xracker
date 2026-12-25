@@ -2,7 +2,7 @@ import argparse
 from pathlib import Path
 from cli_i18n import LocalizedArgumentParser, activate_cli_locale
 
-from archive_core import CONTENT_ROOT, TARGETS_FILE, auto_organize
+from archive_core import CONTENT_ROOT, TARGETS_FILE, auto_organize, sync_lock
 
 
 def main():
@@ -14,12 +14,13 @@ def main():
     parser.add_argument("--no-manifest", action="store_true", help="整理后不刷新 archive_manifest.json")
     args = parser.parse_args()
 
-    summary = auto_organize(
-        content_root=Path(args.content_dir),
-        targets_file=Path(args.targets_file),
-        hint_target=args.target,
-        refresh_manifests=not args.no_manifest,
-    )
+    with sync_lock():
+        summary = auto_organize(
+            content_root=Path(args.content_dir),
+            targets_file=Path(args.targets_file),
+            hint_target=args.target,
+            refresh_manifests=not args.no_manifest,
+        )
     print(
         f"自动整理完成：主账号 {len(summary['targets'])} 个，"
         f"移动文件 {summary['moved_files']} 个，"

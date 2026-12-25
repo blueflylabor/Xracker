@@ -433,6 +433,10 @@ body {
 .action-running::after { content: ""; position: absolute; right: 9px; top: 50%; width: 12px; height: 12px; margin-top: -7px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: load-spin .7s linear infinite; }
 .load-more-wrap { display: flex; justify-content: center; align-items: center; gap: 12px; padding: 18px; color: var(--muted); }
 .load-more-wrap.muted { font-size: 12px; }
+.archive-progress:not([hidden]) { display: grid; gap: 8px; padding: 0 4px 14px; color: var(--muted); font-size: 12px; }
+.archive-progress progress { display: block; width: 100%; height: 5px; accent-color: var(--accent); }
+.archive-progress [hidden] { display: none; }
+.load-more-wrap button:disabled { opacity: .7; cursor: progress; }
 .search-global { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; color: var(--muted); font-size: 12px; }
 .search-global input { accent-color: var(--accent); }
 .page-size-label { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; color: var(--muted); font-size: 12px; }
@@ -710,4 +714,53 @@ input::placeholder, textarea::placeholder { color: #8293a3; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
+
+/* Media presentation */
+.media-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 14px; border-bottom: 1px solid var(--border); color: var(--muted); font-size: 11px; }
+.media-grid { gap: 8px; border-radius: 14px; }
+.media-grid .media-frame { position: relative; display: grid; place-items: center; min-width: 0; aspect-ratio: 16 / 10; overflow: hidden; border: 1px solid rgba(148, 166, 184, .12); border-radius: 10px; background: #080d12; }
+.media-grid.one .media-frame { aspect-ratio: auto; max-height: 500px; }
+.media-grid .video-frame { width: min(100%, var(--video-fit-width, 100%)); justify-self: center; aspect-ratio: 16 / 9; }
+.media-grid .media-frame img, .media-grid .media-frame video { display: block; width: 100%; height: 100%; max-height: none; object-fit: contain; background: #080d12; }
+.media-grid.one .media-frame img { width: auto; max-width: 100%; height: auto; max-height: 500px; }
+.media-grid.one .video-frame video { height: 100%; }
+.media-grid .media-frame img { cursor: zoom-in; }
+.media-grid .video-frame { background: #05080b; }
+.media-type-badge { position: absolute; top: 8px; left: 8px; z-index: 1; padding: 3px 7px; border: 1px solid #ffffff24; border-radius: 999px; background: #080d12d9; color: #e8f0f5; font: 700 9px/1.2 system-ui, sans-serif; letter-spacing: .08em; pointer-events: none; }
+.video-preview-mark { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-size: 30px; text-shadow: 0 2px 12px #000; pointer-events: none; opacity: .8; }
+.video-frame.is-playing .video-preview-mark { opacity: 0; }
+.gallery-video-tile { position: relative; justify-self: center; width: min(100%, var(--video-fit-width, 100%)); height: auto; aspect-ratio: auto; overflow: hidden; }
+.gallery-video-tile video { display: block; width: 100%; height: auto; max-height: 340px; object-fit: contain; background: #080d12; }
+.gallery-video-tile .gallery-caption { position: absolute; inset: auto 0 0; }
+.media-frame.media-failed::after, .gallery-tile.media-failed::after { content: "媒体无法加载"; position: absolute; inset: 0; display: grid; place-items: center; padding: 12px; color: var(--muted); font-size: 12px; text-align: center; background: #111720; }
+.media-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(178px, 1fr)); gap: 10px; padding: 14px; align-items: start; }
+.gallery-tile { aspect-ratio: 4 / 3; min-width: 0; border: 1px solid rgba(148, 166, 184, .15); border-radius: 12px; background: #080d12; box-shadow: 0 5px 16px #0002; transition: border-color .16s ease, transform .16s ease, box-shadow .16s ease; }
+.gallery-tile:hover { transform: translateY(-2px); border-color: rgba(101, 222, 196, .55); box-shadow: 0 10px 24px #0004; }
+.gallery-tile img { object-fit: cover; padding: 0; }
+.gallery-tile video { object-fit: contain; background: #030507; }
+.gallery-badge { z-index: 2; right: 8px; top: 8px; padding: 4px 7px; border: 1px solid #ffffff26; background: #080d12dc; font-weight: 750; letter-spacing: .04em; pointer-events: none; }
+.gallery-caption { padding: 19px 9px 7px; font-size: 11px; line-height: 1.35; background: linear-gradient(transparent, rgba(0,0,0,.88)); }
+.lightbox { padding: 56px 58px 42px; backdrop-filter: blur(12px); }
+.lightbox img { width: auto; height: auto; max-width: min(94vw, 1500px); max-height: 88vh; object-fit: contain; border-radius: 10px; box-shadow: 0 18px 70px #0008; }
+.lightbox.loading::after { content: ""; position: absolute; width: 28px; height: 28px; border: 3px solid #ffffff30; border-top-color: var(--accent); border-radius: 50%; animation: load-spin .75s linear infinite; }
+.lb-close, .lb-counter { position: fixed; top: 14px; z-index: 2; border: 1px solid #ffffff24; background: rgba(18, 24, 31, .88); color: #f3f6f8; backdrop-filter: blur(10px); }
+.lb-close { right: 16px; width: 42px; height: 42px; border-radius: 50%; font-size: 27px; line-height: 1; cursor: pointer; }
+.lb-counter { left: 50%; transform: translateX(-50%); padding: 9px 14px; border-radius: 999px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.lb-nav { width: 46px; height: 46px; border-color: #ffffff30; background: rgba(18, 24, 31, .82); font-size: 25px; }
+.lb-nav:hover, .lb-close:hover { background: rgba(45, 59, 71, .95); }
+@media (max-width: 900px) {
+  .media-gallery { grid-template-columns: repeat(auto-fill, minmax(155px, 1fr)); gap: 8px; padding: 10px; }
+}
+@media (max-width: 560px) {
+  .media-toolbar { align-items: flex-start; flex-direction: column; gap: 3px; padding: 8px 10px; }
+  .media-grid { gap: 5px; }
+  .media-grid .media-frame { border-radius: 8px; }
+  .media-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 8px; }
+  .gallery-tile { border-radius: 9px; }
+  .lightbox { padding: 56px 8px 28px; }
+  .lightbox img { max-width: 100%; max-height: 82vh; }
+  .lb-prev { left: 8px; }
+  .lb-next { right: 8px; }
+  .lb-nav { width: 38px; height: 38px; }
 }

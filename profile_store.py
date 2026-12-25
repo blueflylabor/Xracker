@@ -18,6 +18,7 @@ from archive_core import (
     _read_json,
     _write_json,
     append_log,
+    archive_files,
     load_tokens,
     parse_input,
     save_sync_state,
@@ -257,8 +258,8 @@ def sync_profiles_from_local(
     changed_count = 0
 
     if content_root.exists():
-        for jf in content_root.rglob("*.json"):
-            if jf.name == "archive_manifest.json":
+        for jf in archive_files(content_root):
+            if jf.suffix != ".json":
                 continue
             data = _read_json(jf, None)
             if not isinstance(data, dict):

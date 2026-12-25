@@ -38,6 +38,49 @@ function showToast(msg, isErr = false) {
   el._t = setTimeout(() => { el.style.display = "none"; }, 3200);
 }
 
+let mediaVideoObserver;
+
+function observeMediaVideos(root = document) {
+  mediaVideoObserver?.disconnect();
+  const videos = root.querySelectorAll("video[data-preview-video]");
+  if (!videos.length) return;
+  videos.forEach(video => {
+    const fitFrame = () => {
+      if (!video.videoWidth || !video.videoHeight) return;
+      const ratio = video.videoWidth / video.videoHeight;
+      const isGallery = video.closest(".gallery-video-tile");
+      const maxHeight = isGallery ? 340 : 640;
+      const frame = isGallery || video.closest(".video-frame");
+      if (!frame) return;
+      frame.style.setProperty("--video-fit-width", `${Math.round(maxHeight * ratio)}px`);
+      if (!isGallery) frame.style.aspectRatio = `${video.videoWidth} / ${video.videoHeight}`;
+    };
+    video.addEventListener("loadedmetadata", fitFrame, { once: true });
+    if (video.readyState >= 1) fitFrame();
+  });
+  if (!("IntersectionObserver" in window)) {
+    videos.forEach(video => { video.preload = "metadata"; });
+    return;
+  }
+  if (!mediaVideoObserver) {
+    mediaVideoObserver = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        const video = entry.target;
+        if (entry.isIntersecting) {
+          video.preload = "auto";
+          if (!video.dataset.previewAttempted) {
+            video.dataset.previewAttempted = "1";
+            video.play().catch(() => {});
+          }
+        } else {
+          video.pause();
+        }
+      }
+    }, { rootMargin: "160px 0px", threshold: 0.15 });
+  }
+  videos.forEach(video => mediaVideoObserver.observe(video));
+}
+
 function renderMedia(media, stopProp) {
   if (!media || !media.length) return "";
   const cls = media.length === 1 ? "one" : "many";
@@ -45,11 +88,11 @@ function renderMedia(media, stopProp) {
   const urls = media.filter(m => !m.is_video).map(m => m.url);
   return `<div class="media-grid ${cls}">` + media.map(m => {
     if (m.is_video) {
-      return `<video controls playsinline preload="metadata" src="${esc(m.url)}" onclick="${stop}"></video>`;
+      return `<div class="media-frame video-frame"><video controls playsinline muted preload="metadata" data-preview-video src="${esc(m.url)}" onclick="${stop}" onplay="this.closest('.video-frame').classList.add('is-playing')" onpause="this.closest('.video-frame').classList.remove('is-playing')" onerror="this.closest('.media-frame').classList.add('media-failed')"></video><span class="media-type-badge">VIDEO</span><span class="video-preview-mark" aria-hidden="true">▶</span></div>`;
     }
     const idx = urls.indexOf(m.url);
     const listJson = esc(JSON.stringify(urls));
-    return `<img loading="lazy" src="${esc(m.url)}" alt="${esc(m.name)}" onclick="${stop}openImg('${esc(m.url)}', ${listJson}, ${idx})" onerror="this.style.display='none';this.insertAdjacentHTML('afterend','<div style=\\'color:#f66;font-size:12px;padding:8px\\'>读取失败: ${esc(m.rel)}</div>')" />`;
+    return `<div class="media-frame"><img loading="lazy" decoding="async" src="${esc(m.url)}" alt="${esc(m.name)}" onclick="${stop}openImg('${esc(m.url)}', ${listJson}, ${idx})" onerror="this.closest('.media-frame').classList.add('media-failed')" /></div>`;
   }).join("") + `</div>`;
 }
 
@@ -63,14 +106,14 @@ function renderMetrics(item) {
 }
 
 function renderItemCard(item, opts = {}) {
-  const rCount = (threadReplies[item.tweet_id] || []).length;
+  const rCount = threadReplies[item.tweet_id]?.length;
   const replyTargetText = item.reply_to_user
     ? `↩ 回复 @${esc(item.reply_to_user)}${item.parent_tweet_id ? ` (#${esc(item.parent_tweet_id)})` : ""}`
     : (item.parent_tweet_id ? `↩ 回复 #${esc(item.parent_tweet_id)}` : "");
   const replyLine = replyTargetText ? `<div class="reply-target">${replyTargetText}</div>` : "";
   const initial = (item.nick || item.handle || "?").slice(0, 1).toUpperCase();
   const footer = opts.showReplyHint
-    ? `<div class="footer-hint">点击查看详情与对话链（共 ${rCount} 条关联回复）</div>`
+    ? `<div class="footer-hint">点击查看详情与对话链${rCount ? `（共 ${rCount} 条关联回复）` : ""}</div>`
     : `<div class="footer-hint" style="color:var(--muted);">文件: content/${esc(item.rel_file)}</div>`;
 
   return `
@@ -112,11 +155,10 @@ function renderDetail(itemId) {
 
   const load = conversationLoads.get(target.tweet_id);
   const chainReplies = target.tweet_id ? (load?.replies || threadReplies[target.tweet_id] || []) : [];
-  let html = renderItemCard(target, { clickable: false, showReplyHint: false });
-  html += `<div class="detail-replies-title">对话回复流（同颜色为同一条回复链，按 1 → 2 → 3 → 4 递增 · 共 ${chainReplies.length} 条）</div>`;
+  let html = `<div class="detail-replies-title">对话回复流（同颜色为同一条回复链，按 1 → 2 → 3 → 4 递增 · 共 ${chainReplies.length} 条）</div>`;
 
   if (!chainReplies.length) {
-    html += `<div class="row no-click" style="color:var(--muted);">${load?.error ? esc(load.error) : load?.pending ? "正在从 X 加载回复…" : "这条推文下暂无归档回复"}</div>`;
+    html += `<div class="row no-click" style="color:var(--muted);">${load?.error ? esc(load.error) : load?.pending ? "正在加载回复…" : "这条推文下暂无归档回复"}</div>`;
   } else {
     html += chainReplies.map(r => {
       const color = r.chain_color || "#1d9bf0";
@@ -140,16 +182,30 @@ function renderDetail(itemId) {
       `;
     }).join("");
   }
-  box.innerHTML = html;
-  if (!chainReplies.length && target.tweet_id && Number(target.reply_count) > 0 && !load) {
+  if (target.tweet_id && !load) {
     conversationLoads.set(target.tweet_id, { pending: true });
-    box.innerHTML = html.replace("这条推文下暂无归档回复", "正在从 X 加载回复…");
-    fetch("/api/conversation", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tweet_id: target.tweet_id }) })
+    if (!chainReplies.length) html = html.replace("这条推文下暂无归档回复", "正在加载回复…");
+    const sequence = userLoadSequence;
+    fetch("/api/conversation", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tweet_id: target.tweet_id, handle: target.handle,
+        local_only: Boolean(chainReplies.length) || !(Number(target.reply_count) > 0) }) })
       .then(async res => { const data = await res.json(); if (!res.ok) throw new Error(data.error || "加载回复失败"); return data; })
-      .then(data => conversationLoads.set(target.tweet_id, { replies: data.replies || [] }))
-      .catch(error => conversationLoads.set(target.tweet_id, { error: error.message }))
-      .finally(() => { if (activeDetailId === itemId) renderDetail(itemId); });
+      .then(data => {
+        if (sequence === userLoadSequence) conversationLoads.set(target.tweet_id, {
+          replies: data.replies?.length >= chainReplies.length ? data.replies : chainReplies
+        });
+      })
+      .catch(error => {
+        if (sequence === userLoadSequence) conversationLoads.set(target.tweet_id, { error: error.message });
+      })
+      .finally(() => { if (sequence === userLoadSequence && activeDetailId === itemId) renderDetail(itemId); });
   }
+  if (!load || !box.querySelector("#detailReplies")) {
+    box.innerHTML = renderItemCard(target, { clickable: false, showReplyHint: false }) +
+      '<section id="detailReplies"></section>';
+  }
+  box.querySelector("#detailReplies").innerHTML = html;
+  observeMediaVideos(box);
 }
 
 function renderList() {
@@ -204,8 +260,9 @@ function renderList() {
     const extra = (currentView === "media" && diskMediaCount === 0)
       ? `<br><span style="font-size:12px;">当前目录下检测到 JSON ${diskJsonCount} 个，但图片/视频文件为 0 个。</span>`
       : "";
-    box.innerHTML = `<div class="row no-click" style="color:var(--muted);">该分类下没有内容${extra}</div>` + (hasMoreItems() ? `<div class="load-more-wrap"><span>已加载 ${allItems.length} / ${userTotalItems} 条</span><button class="btn primary" id="loadMoreItems">加载下一批</button></div>` : "");
-    document.getElementById("loadMoreItems")?.addEventListener("click", requestMoreItems);
+    const message = archiveInfo.partial ? "当前批次暂无匹配内容" : "该分类下没有内容";
+    box.innerHTML = `<div class="row no-click" style="color:var(--muted);">${message}${extra}</div>`;
+    box.append(makePageFooter());
     return;
   }
 
@@ -224,9 +281,9 @@ function renderList() {
       for (const m of it.media) {
         if (m.is_video) {
           tiles.push(`
-            <div class="gallery-tile" onclick="openDetail('${esc(it.id)}')">
-              <video preload="metadata" muted src="${esc(m.url)}"></video>
-              <span class="gallery-badge">视频</span>
+            <div class="gallery-tile gallery-video-tile">
+              <video controls playsinline muted preload="metadata" data-preview-video src="${esc(m.url)}" aria-label="Video by @${esc(it.handle)}" onerror="this.closest('.gallery-tile').classList.add('media-failed')"></video>
+              <span class="gallery-badge">▶ 视频</span>
               <div class="gallery-caption">@${esc(it.handle)} · ${esc(it.date)}</div>
             </div>
           `);
@@ -234,35 +291,42 @@ function renderList() {
           const idx = imgUrls.indexOf(m.url);
           tiles.push(`
             <div class="gallery-tile" onclick="openImg('${esc(m.url)}', ${imgJson}, ${idx})">
-              <img loading="lazy" src="${esc(m.url)}" alt="${esc(m.name)}" />
+              <img loading="lazy" decoding="async" src="${esc(m.url)}" alt="${esc(m.name)}" onerror="this.closest('.gallery-tile').classList.add('media-failed')" />
               <div class="gallery-caption">@${esc(it.handle)} · ${esc(it.date)}</div>
             </div>
           `);
         }
       }
     }
-    box.innerHTML = `<div class="media-gallery">${tiles.join("")}</div>` + (list.length > pageList.length || hasMoreItems() ? `<div class="load-more-wrap"><span>已显示 ${pageList.length} 条</span><button class="btn primary" id="loadMoreItems">加载下一批</button></div>` : `<div class="load-more-wrap muted">共 ${total} 个媒体文件</div>`);
-    document.getElementById("loadMoreItems")?.addEventListener("click", requestMoreItems);
+    const mediaScope = globalSearchActive ? "全局归档" : `@${currentUser}`;
+    box.innerHTML = `<div class="media-toolbar"><span>${esc(mediaScope)} · 本批 ${total} 个媒体</span><span>图片点开放大 · 视频可直接播放</span></div><div class="media-gallery">${tiles.join("")}</div>`;
+    observeMediaVideos(box);
+    box.append(makePageFooter());
     return;
   }
 
-  const total = list.length;
   const pageItems = list.slice(0, visibleItemLimit);
-  const expectedTotal = globalSearchActive ? globalSearchTotal : userTotalItems;
-  box.innerHTML = pageItems.map(it => renderItemCard(it, { clickable: true, showReplyHint: true })).join("") +
-    (visibleItemLimit < total || hasMoreItems() ? `<div class="load-more-wrap"><span>已显示 ${pageItems.length} / ${expectedTotal} 条</span><button class="btn primary" id="loadMoreItems">加载下一批</button></div>` : `<div class="load-more-wrap muted">共 ${expectedTotal || total} 条</div>`);
-  document.getElementById("loadMoreItems")?.addEventListener("click", requestMoreItems);
+  box.innerHTML = pageItems.map(it => renderItemCard(it, { clickable: true, showReplyHint: true })).join("");
+  observeMediaVideos(box);
+  box.append(makePageFooter());
 }
 
-function hasMoreItems() { return globalSearchActive ? allItems.length < globalSearchTotal : allItems.length < userTotalItems; }
+function hasMoreItems() {
+  return globalSearchActive ? allItems.length < globalSearchTotal : allItems.length < userTotalItems || archiveInfo.partial;
+}
+
 function requestMoreItems(event) {
-  event?.currentTarget?.classList.add("is-loading");
+  const button = event.currentTarget;
+  button.disabled = true;
+  button.classList.add("is-loading");
   if (visibleItemLimit < allItems.length) { visibleItemLimit += pageSize; renderList(); }
   else if (globalSearchActive && hasMoreItems()) fetchGlobalBatch(allItems.length);
   else if (hasMoreItems()) fetchUserBatch(allItems.length, userLoadSequence);
 }
 
 function openDetail(id) {
+  const tid = byId[id]?.tweet_id;
+  if (!conversationLoads.get(tid)?.pending) conversationLoads.delete(tid);
   renderDetail(id);
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
@@ -270,20 +334,35 @@ function openDetail(id) {
 function openImg(url, gallery = null, idx = 0) {
   lbGallery = Array.isArray(gallery) && gallery.length ? gallery : [url];
   lbIndex = Math.max(0, idx);
-  document.getElementById("lbImg").src = lbGallery[lbIndex] || url;
+  const lightbox = document.getElementById("lightbox");
+  const image = document.getElementById("lbImg");
+  lightbox.classList.add("loading");
+  image.onload = () => lightbox.classList.remove("loading");
+  image.onerror = () => { lightbox.classList.remove("loading"); showToast("图片读取失败", true); };
+  image.src = lbGallery[lbIndex] || url;
   document.getElementById("lbPrev").style.display = lbGallery.length > 1 ? "block" : "none";
   document.getElementById("lbNext").style.display = lbGallery.length > 1 ? "block" : "none";
-  document.getElementById("lightbox").classList.add("open");
+  document.getElementById("lbCounter").textContent = `${lbIndex + 1} / ${lbGallery.length}`;
+  document.getElementById("lbCounter").style.display = lbGallery.length > 1 ? "block" : "none";
+  lightbox.classList.add("open");
 }
 
 function stepLightbox(delta) {
   if (!lbGallery.length) return;
   lbIndex = (lbIndex + delta + lbGallery.length) % lbGallery.length;
-  document.getElementById("lbImg").src = lbGallery[lbIndex];
+  const lightbox = document.getElementById("lightbox");
+  const image = document.getElementById("lbImg");
+  lightbox.classList.add("loading");
+  image.src = lbGallery[lbIndex];
+  document.getElementById("lbCounter").textContent = `${lbIndex + 1} / ${lbGallery.length}`;
 }
 
 document.getElementById("lightbox").addEventListener("click", () => {
   document.getElementById("lightbox").classList.remove("open");
+});
+document.getElementById("lbClose").addEventListener("click", event => {
+  event.stopPropagation();
+  document.getElementById("lightbox").classList.remove("open", "loading");
 });
 
 document.addEventListener("keydown", e => {
@@ -314,6 +393,10 @@ document.getElementById("pageSize").addEventListener("change", event => {
   if (globalSearchActive) runGlobalSearch(); else loadUser(currentUser);
 });
 async function runGlobalSearch() {
+  if (!globalSearchActive) return;
+  cancelArchiveRequests();
+  byId = {};
+  threadReplies = {};
   const sequence = ++globalSearchSequence;
   visibleItemLimit = pageSize;
   allItems = [];
@@ -329,6 +412,7 @@ function globalSearchParams(offset) {
   params.set("media", document.getElementById("searchMedia").value);
   params.set("kind", document.getElementById("searchKind").value);
   params.set("view", currentView);
+  params.set("compact", "1");
   params.set("offset", String(offset));
   params.set("limit", String(pageSize));
   return params;
@@ -343,7 +427,7 @@ async function fetchGlobalBatch(offset, sequence = globalSearchSequence) {
     if (!globalSearchActive || sequence !== globalSearchSequence) return;
     allItems.push(...(data.items || []));
     globalSearchTotal = data.total || 0;
-    threadReplies = {};
+    Object.assign(threadReplies, data.thread_replies);
     for (const item of data.items || []) byId[item.id] = item;
     visibleItemLimit = Math.min(allItems.length, visibleItemLimit + (offset ? pageSize : 0));
     renderList();
@@ -577,81 +661,171 @@ document.querySelectorAll(".nav-tab").forEach(btn => {
   });
 });
 
-async function loadUser(user) {
-  if (!user) return;
-  if (globalSearchActive) {
-    globalSearchActive = false;
-    document.getElementById("searchGlobal").checked = false;
-  }
-  visibleItemLimit = pageSize;
-  const sequence = ++userLoadSequence;
-  currentUser = user;
-  document.getElementById("topTitle").textContent = `@${user}`;
-  const box = document.getElementById("content");
-  box.innerHTML = `<div class="row no-click loading-state"><span class="loading-spinner"></span><span>正在加载 @${esc(user)} 的归档…</span></div>`;
-  try {
-    const data = await fetchArchivePage(user, 0, pageSize, sequence);
-    if (!data) return;
-    if (sequence !== userLoadSequence || user !== currentUser) return;
-  allItems = data.items || [];
-    userTotalItems = data.total_items || allItems.length;
-  threadReplies = data.thread_replies || {};
+let archiveInfo = {};
+let archivePoll;
+let loadingBatch = false;
+
+function cancelArchiveRequests() {
+  clearTimeout(archivePoll);
+  mediaVideoObserver?.disconnect();
+  conversationLoads.clear();
+  userLoadSequence++;
+  loadingBatch = false;
+  archiveInfo = {};
+  activeDetailId = null;
+  document.getElementById("archiveProgress").hidden = true;
+}
+
+function updateArchiveStatus(data) {
+  archiveInfo = data;
+  userTotalItems = data.total_items ?? allItems.length;
   diskMediaCount = data.disk_media_count || 0;
   diskJsonCount = data.disk_json_count || 0;
-
-  byId = {};
-  for (const it of allItems) {
-    byId[it.id] = it;
-    if (it.tweet_id) byId[it.tweet_id] = it;
-  }
-
-  const tweetCount = allItems.filter(x => !x.is_reply && !x.is_comment && (!x.id || !String(x.id).startsWith("media_"))).length;
+  const tweetCount = allItems.filter(x => !x.is_reply && !x.is_comment && !String(x.id).startsWith("media_")).length;
   const replyCount = allItems.filter(x => x.is_reply || x.is_comment).length;
-  const mediaItemCount = allItems.filter(x => x.media && x.media.length > 0).length;
   document.getElementById("stats").innerHTML =
     `本批推文: ${tweetCount}<br>本批回复: ${replyCount}<br>已载入记忆: ${allItems.length} / ${userTotalItems} 条<br>磁盘媒体文件: ${diskMediaCount}`;
 
-  renderList();
-  } catch (error) {
-    if (sequence !== userLoadSequence || user !== currentUser) return;
-    box.innerHTML = `<div class="row no-click">加载 @${esc(user)} 失败：${esc(error.message || "未知错误")}</div>`;
+  const progress = document.getElementById("archiveProgress");
+  progress.hidden = !data.refreshing && !data.changed && !data.issues;
+  const label = document.getElementById("archiveProgressLabel");
+  const bar = document.getElementById("archiveProgressBar");
+  bar.hidden = Boolean(data.changed || data.failed || !data.refreshing || !data.sources);
+  bar.max = data.sources || 1;
+  bar.value = data.processed || 0;
+  document.getElementById("refreshArchive").hidden = !data.changed;
+  label.textContent = data.changed ? "新分页已就绪" : data.failed ? "分页准备失败，稍后自动重试" :
+    data.paused ? "同步完成后继续准备分页" : data.partial ? `后台准备中 · 已就绪 ${userTotalItems} 条` :
+    data.refreshing ? "正在后台更新分页" : `无法读取的文件 · ${data.issues}`;
+  const footer = document.getElementById("pageFooter");
+  if (footer && !loadingBatch) footer.replaceWith(makePageFooter());
+}
+
+function makePageFooter() {
+  const footer = document.createElement("div");
+  footer.className = "load-more-wrap";
+  footer.id = "pageFooter";
+  const total = globalSearchActive ? globalSearchTotal : userTotalItems;
+  const changing = !globalSearchActive && archiveInfo.changed;
+  const pending = !globalSearchActive && archiveInfo.partial && allItems.length >= total;
+  const label = document.createElement("span");
+  label.textContent = changing ? "新分页已就绪" : `已加载 ${Math.min(visibleItemLimit, allItems.length)} / ${total} 条`;
+  footer.append(label);
+  if (changing || hasMoreItems() || visibleItemLimit < allItems.length) {
+    const button = document.createElement("button");
+    button.className = "btn primary";
+    button.disabled = loadingBatch;
+    button.textContent = changing ? "刷新列表" : pending ? "准备下一批" : "加载下一批";
+    button.addEventListener("click", changing ? () => loadUser(currentUser) : requestMoreItems);
+    footer.append(button);
   }
+  return footer;
+}
+
+function observeArchiveProgress(sequence) {
+  clearTimeout(archivePoll);
+  if (!archiveInfo.refreshing || archiveInfo.changed || sequence !== userLoadSequence) return;
+  archivePoll = setTimeout(async () => {
+    if (sequence !== userLoadSequence || globalSearchActive) return;
+    try {
+      const params = new URLSearchParams({ user: currentUser, info: "1", generation: archiveInfo.generation });
+      const res = await fetch(`/api/data?${params}`, { cache: "no-store" });
+      const data = await res.json();
+      if (sequence !== userLoadSequence || globalSearchActive) return;
+      if (res.ok && !data.indexing && !loadingBatch) {
+        const preview = archiveInfo.generation?.startsWith("preview-");
+        if (data.changed && (!allItems.length || preview) && !activeDetailId) return loadUser(currentUser);
+        if (!data.changed && !activeDetailId && allItems.length < pageSize && data.total_items > allItems.length) {
+          await fetchUserBatch(allItems.length, sequence, pageSize - allItems.length);
+          return;
+        }
+        updateArchiveStatus(data);
+      }
+    } catch { /* The service indicator tracks disconnects. */ }
+    if (sequence === userLoadSequence) observeArchiveProgress(sequence);
+  }, archiveInfo.failed ? 5000 : 1200);
+}
+
+async function loadUser(user) {
+  if (!user) return;
+  cancelArchiveRequests();
+  clearTimeout(globalSearchTimer);
+  globalSearchSequence++;
+  globalSearchActive = false;
+  document.getElementById("searchGlobal").checked = false;
+  visibleItemLimit = pageSize;
+  const sequence = userLoadSequence;
+  currentUser = user;
+  allItems = [];
+  byId = {};
+  threadReplies = {};
+  userTotalItems = diskJsonCount = diskMediaCount = 0;
+  document.getElementById("topTitle").textContent = `@${user}`;
+  document.getElementById("stats").textContent = "加载中...";
+  const box = document.getElementById("content");
+  box.innerHTML = `<div class="row no-click loading-state"><span class="loading-spinner"></span><span>正在加载 @${esc(user)} 的归档…</span></div>`;
+  await fetchUserBatch(0, sequence);
 }
 
 async function fetchArchivePage(user, offset, limit, sequence) {
-  for (let attempt = 0; attempt < 180; attempt++) {
-    if (sequence !== userLoadSequence) return null;
-    const res = await fetch(`/api/data?user=${encodeURIComponent(user)}&offset=${offset}&limit=${limit}`);
+  const params = new URLSearchParams({ user, offset, limit, compact: "1" });
+  if (offset && archiveInfo.generation) params.set("generation", archiveInfo.generation);
+  let delay = 200;
+  while (sequence === userLoadSequence && !globalSearchActive) {
+    const res = await fetch(`/api/data?${params}`, { cache: "no-store" });
     const data = await res.json();
-    if (res.status === 202 || data.indexing) {
-      const box = document.getElementById("content");
-      box.innerHTML = `<div class="row no-click loading-state"><span class="loading-spinner"></span><span>正在后台准备 @${esc(user)} 的分页属性…</span></div>`;
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      continue;
-    }
+    if (sequence !== userLoadSequence || globalSearchActive) return null;
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-    return data;
+    if (res.status !== 202 && !data.indexing) return data;
+    if (!offset) {
+      const label = document.querySelector("#content .loading-state span:last-child");
+      if (label) label.textContent = data.paused ? "同步完成后继续准备分页" : "正在准备首批贴文…";
+    }
+    await new Promise(resolve => setTimeout(resolve, delay));
+    delay = Math.min(1500, delay * 1.5);
   }
-  throw new Error("归档分页仍在准备，请稍后重试");
+  return null;
 }
 
-async function fetchUserBatch(offset, sequence) {
+async function fetchUserBatch(offset, sequence, limit = pageSize) {
+  if (loadingBatch || sequence !== userLoadSequence) return;
+  loadingBatch = true;
   try {
-    const data = await fetchArchivePage(currentUser, offset, pageSize, sequence);
-    if (!data) return;
-    if (sequence !== userLoadSequence || globalSearchActive) return;
-    allItems.push(...(data.items || []));
-    threadReplies = { ...threadReplies, ...(data.thread_replies || {}) };
-    for (const item of data.items || []) {
+    const data = await fetchArchivePage(currentUser, offset, limit, sequence);
+    if (!data || sequence !== userLoadSequence || globalSearchActive) return;
+    if (data.changed) {
+      updateArchiveStatus(data);
+      return;
+    }
+    allItems.push(...data.items);
+    Object.assign(threadReplies, data.thread_replies);
+    for (const item of data.items) {
       byId[item.id] = item;
       if (item.tweet_id) byId[item.tweet_id] = item;
     }
-    visibleItemLimit = Math.min(allItems.length, visibleItemLimit + pageSize);
-    renderList();
-  } catch (error) { showToast(`加载下一批失败：${error.message}`, true); }
+    visibleItemLimit = Math.max(pageSize, allItems.length);
+    updateArchiveStatus(data);
+    if (!activeDetailId) renderList();
+  } catch (error) {
+    if (sequence !== userLoadSequence) return;
+    if (offset) showToast(`加载下一批失败：${error.message}`, true);
+    else {
+      document.getElementById("content").innerHTML = `<div class="row no-click">${esc(error.message)} <button class="btn" id="retryArchive">重试</button></div>`;
+      document.getElementById("retryArchive").onclick = () => loadUser(currentUser);
+    }
+  } finally {
+    if (sequence === userLoadSequence) {
+      loadingBatch = false;
+      document.getElementById("pageFooter")?.replaceWith(makePageFooter());
+      observeArchiveProgress(sequence);
+    }
+  }
 }
 
 let userDirectoryDetails = [];
+document.addEventListener("archive-ready", () => {
+  if (!loadingBatch) refreshUsers(true, true);
+});
 
 function renderUserOptions() {
   const sel = document.getElementById("userSel");
@@ -675,7 +849,7 @@ document.getElementById("userOrder").addEventListener("change", () => {
 });
 document.getElementById("userOrder").value = ["fetch", "id", "name"].includes(localStorage.getItem("archive-user-order")) ? localStorage.getItem("archive-user-order") : "fetch";
 
-async function refreshUsers(keepCurrent = true) {
+async function refreshUsers(keepCurrent = true, preserveView = false) {
   const res = await fetch("/api/users?details=1");
   const users = await res.json();
   userDirectoryDetails = users;
@@ -685,10 +859,19 @@ async function refreshUsers(keepCurrent = true) {
   if (users.length) {
     const target = (keepCurrent && currentUser && users.some(u => u.name === currentUser)) ? currentUser : ordered[0].name;
     sel.value = target;
-    await loadUser(target);
+    if (preserveView && target === currentUser && !globalSearchActive && archiveInfo.generation) {
+      archiveInfo.refreshing = true;
+      observeArchiveProgress(userLoadSequence);
+    } else if (!preserveView || !globalSearchActive) {
+      await loadUser(target);
+    }
   }
-  await refreshTargetChecklist();
+  if (document.getElementById("targetChecklist").closest("details").open) refreshTargetChecklist();
 }
+
+document.getElementById("targetChecklist").closest("details").addEventListener("toggle", event => {
+  if (event.currentTarget.open) refreshTargetChecklist();
+});
 
 async function refreshTargetChecklist() {
   try {
@@ -759,8 +942,8 @@ async function refreshSyncStatus() {
       }
       if (wasRunning) {
         wasRunning = false;
-        showToast("同步与整理已完成，已刷新时间线");
-        await refreshUsers(true);
+        showToast("同步与整理已完成");
+        await refreshUsers(true, true);
         await loadProfiles();
       }
     }
@@ -904,6 +1087,7 @@ async function refreshTokenStatus() {
   } catch (e) {}
 }
 
+document.getElementById("refreshArchive").addEventListener("click", () => loadUser(currentUser));
 document.getElementById("userSel").addEventListener("change", e => loadUser(e.target.value));
 
 document.getElementById("toggleLogs").addEventListener("click", () => {
@@ -1085,10 +1269,11 @@ async function init() {
   const params = new URLSearchParams(window.location.search);
   const urlUser = params.get("user");
   if (urlUser) currentUser = urlUser;
-  await refreshUsers(Boolean(urlUser));
-  await refreshSyncStatus();
-  await refreshScheduleStatus();
-  await refreshTokenStatus();
+  const firstPage = refreshUsers(Boolean(urlUser));
+  refreshSyncStatus();
+  refreshTokenStatus();
+  await firstPage;
+  refreshScheduleStatus();
 }
 
 init();
